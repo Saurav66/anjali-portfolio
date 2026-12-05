@@ -4,8 +4,10 @@ import {
   Check,
   Copy,
   FileDown,
+  Loader2,
   Mail,
   MapPin,
+  MessageCircle,
   Phone,
 } from 'lucide-react';
 import { DESIGNER_PROFILE, PORTFOLIO_PDF_URL } from '../data/portfolioData';
@@ -18,13 +20,20 @@ const PROJECT_TYPES = [
   'Studio Collaboration / Role',
 ];
 
+const FORM_ENDPOINT =
+  import.meta.env.VITE_FORM_ENDPOINT?.trim() ||
+  `https://formsubmit.co/ajax/${DESIGNER_PROFILE.email}`;
+
 export function ContactSection() {
   const [copiedField, setCopiedField] = useState<'email' | 'phone' | null>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [clientPhone, setClientPhone] = useState('');
   const [projectType, setProjectType] = useState(PROJECT_TYPES[0]);
   const [message, setMessage] = useState('');
-  const [submitted, setSubmitted] = useState(false);
+  const [honeypot, setHoneypot] = useState('');
+  const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+  const [errorNote, setErrorNote] = useState('');
 
   const handleCopy = async (value: string, field: 'email' | 'phone') => {
     try {
@@ -36,20 +45,70 @@ export function ContactSection() {
     }
   };
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!name.trim() || !email.trim() || !message.trim()) return;
-    setSubmitted(true);
+    if (honeypot) return;
+
+    setStatus('submitting');
+    setErrorNote('');
+
+    try {
+      const response = await fetch(FORM_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          phone: clientPhone.trim() || 'Not provided',
+          projectScope: projectType,
+          message: message.trim(),
+          _subject: `Portfolio Inquiry — ${projectType} (${name.trim()})`,
+          _template: 'table',
+          _captcha: 'false',
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Could not deliver inquiry right now.');
+      }
+
+      setStatus('success');
+    } catch {
+      setStatus('error');
+      setErrorNote(
+        'Automatic delivery could not be completed from this browser. Use the Email or WhatsApp button below to send your brief directly.'
+      );
+    }
   };
+
+  const rawBody = `Hello Anjali,\n\nProject Scope: ${projectType}\nName: ${name}\nEmail: ${email}${
+    clientPhone ? `\nPhone: ${clientPhone}` : ''
+  }\n\n${message}`;
 
   const mailtoHref = `mailto:${DESIGNER_PROFILE.email}?subject=${encodeURIComponent(
     `Interior Design Inquiry — ${projectType} (${name || 'Portfolio Visitor'})`
-  )}&body=${encodeURIComponent(
-    `Hello Anjali,\n\n${message}\n\nBest regards,\n${name}\n${email}`
+  )}&body=${encodeURIComponent(rawBody)}`;
+
+  const whatsappDigits = DESIGNER_PROFILE.phone.replace(/\D/g, '');
+  const whatsappHref = `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
+    rawBody
   )}`;
 
+  const resetForm = () => {
+    setStatus('idle');
+    setErrorNote('');
+    setName('');
+    setEmail('');
+    setClientPhone('');
+    setMessage('');
+  };
+
   return (
-    <footer id="contact" className="bg-[#1A1714] text-[#F8F6F2]">
+    <footer id="contact" className="scroll-mt-20 bg-[#1A1714] text-[#F8F6F2]">
       <div className="mx-auto max-w-7xl px-6 py-20 lg:px-10 lg:py-28">
         <div className="grid grid-cols-1 gap-16 lg:grid-cols-12">
           {/* Left Direct Contact & Portfolio PDF Column */}
@@ -148,40 +207,40 @@ export function ContactSection() {
           {/* Right Project Inquiry Form */}
           <div className="lg:col-span-7">
             <div className="rounded-2xl border border-[#F8F6F2]/12 bg-[#231F1B] p-6 sm:p-8 lg:p-10">
-              {submitted ? (
+              {status === 'success' ? (
                 <div className="py-8">
                   <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#D4A373]">
-                    Inquiry Prepared
+                    Inquiry Sent
                   </p>
                   <h3 className="mt-3 font-editorial text-3xl font-medium text-[#F8F6F2]">
                     Thank you, {name}.
                   </h3>
                   <p className="mt-3 max-w-lg text-sm leading-relaxed text-[#F8F6F2]/75">
-                    Your brief regarding <span className="text-[#F8F6F2]">{projectType}</span> is
-                    ready. Send it directly via your email client to reach
-                    Anjali at <span className="text-[#F8F6F2]">{DESIGNER_PROFILE.email}</span>,
-                    or call <span className="tabular-nums text-[#F8F6F2]">{DESIGNER_PROFILE.phone}</span>.
+                    Your inquiry regarding{' '}
+                    <span className="text-[#F8F6F2]">{projectType}</span> has
+                    been delivered to{' '}
+                    <span className="text-[#F8F6F2]">
+                      {DESIGNER_PROFILE.email}
+                    </span>
+                    . Anjali will respond within 24–48 hours.
                   </p>
 
                   <div className="mt-8 flex flex-wrap items-center gap-4">
                     <a
-                      href={mailtoHref}
-                      className="inline-flex items-center gap-2 rounded-full bg-[#F8F6F2] px-6 py-3 text-sm font-medium text-[#1A1714] transition-colors hover:bg-[#D4A373]"
+                      href={whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 rounded-full bg-[#F8F6F2] px-5 py-3 text-sm font-medium text-[#1A1714] transition-colors hover:bg-[#D4A373]"
                     >
-                      Open in Email App
-                      <ArrowUpRight className="h-4 w-4" />
+                      <MessageCircle className="h-4 w-4" />
+                      Also Send on WhatsApp
                     </a>
                     <button
                       type="button"
-                      onClick={() => {
-                        setSubmitted(false);
-                        setName('');
-                        setEmail('');
-                        setMessage('');
-                      }}
+                      onClick={resetForm}
                       className="rounded-full border border-[#F8F6F2]/20 px-5 py-3 text-sm font-medium text-[#F8F6F2]/80 hover:border-[#F8F6F2] hover:text-[#F8F6F2] transition-colors cursor-pointer"
                     >
-                      Write Another Note
+                      Send Another Inquiry
                     </button>
                   </div>
                 </div>
@@ -193,9 +252,21 @@ export function ContactSection() {
                     </h3>
                     <p className="mt-1 text-xs text-[#F8F6F2]/65">
                       Share your site location, approximate area, or studio
-                      opportunity.
+                      opportunity—sent directly to Anjali&rsquo;s inbox.
                     </p>
                   </div>
+
+                  {/* Hidden anti-spam honeypot */}
+                  <input
+                    type="text"
+                    name="_honey"
+                    value={honeypot}
+                    onChange={(e) => setHoneypot(e.target.value)}
+                    tabIndex={-1}
+                    autoComplete="off"
+                    className="hidden"
+                    aria-hidden="true"
+                  />
 
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                     <div>
@@ -235,25 +306,44 @@ export function ContactSection() {
                     </div>
                   </div>
 
-                  <div>
-                    <label
-                      htmlFor="inquiry-type"
-                      className="block font-mono text-[11px] uppercase tracking-[0.14em] text-[#F8F6F2]/70"
-                    >
-                      Project Scope
-                    </label>
-                    <select
-                      id="inquiry-type"
-                      value={projectType}
-                      onChange={(e) => setProjectType(e.target.value)}
-                      className="mt-2 w-full rounded-lg border border-[#F8F6F2]/15 bg-[#1A1714] px-4 py-3 text-sm text-[#F8F6F2] focus:border-[#D4A373] focus:outline-none"
-                    >
-                      {PROJECT_TYPES.map((type) => (
-                        <option key={type} value={type}>
-                          {type}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="inquiry-phone"
+                        className="block font-mono text-[11px] uppercase tracking-[0.14em] text-[#F8F6F2]/70"
+                      >
+                        Phone / WhatsApp (Optional)
+                      </label>
+                      <input
+                        id="inquiry-phone"
+                        type="tel"
+                        value={clientPhone}
+                        onChange={(e) => setClientPhone(e.target.value)}
+                        placeholder="+91 98XXX XXXXX"
+                        className="mt-2 w-full rounded-lg border border-[#F8F6F2]/15 bg-[#1A1714] px-4 py-3 text-sm text-[#F8F6F2] placeholder:text-[#F8F6F2]/30 focus:border-[#D4A373] focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="inquiry-type"
+                        className="block font-mono text-[11px] uppercase tracking-[0.14em] text-[#F8F6F2]/70"
+                      >
+                        Project Scope
+                      </label>
+                      <select
+                        id="inquiry-type"
+                        value={projectType}
+                        onChange={(e) => setProjectType(e.target.value)}
+                        className="mt-2 w-full rounded-lg border border-[#F8F6F2]/15 bg-[#1A1714] px-4 py-3 text-sm text-[#F8F6F2] focus:border-[#D4A373] focus:outline-none"
+                      >
+                        {PROJECT_TYPES.map((type) => (
+                          <option key={type} value={type}>
+                            {type}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
 
                   <div>
@@ -274,13 +364,47 @@ export function ContactSection() {
                     />
                   </div>
 
+                  {status === 'error' && errorNote && (
+                    <div className="rounded-xl border border-[#D4A373]/40 bg-[#1A1714] p-4 text-xs text-[#F8F6F2]/85">
+                      <p>{errorNote}</p>
+                      <div className="mt-3 flex flex-wrap gap-3">
+                        <a
+                          href={mailtoHref}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#F8F6F2] px-4 py-2 text-xs font-medium text-[#1A1714] hover:bg-[#D4A373]"
+                        >
+                          Send via Email App
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </a>
+                        <a
+                          href={whatsappHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[#F8F6F2]/25 px-4 py-2 text-xs font-medium text-[#F8F6F2] hover:border-[#D4A373]"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                          Send on WhatsApp
+                        </a>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
                     <button
                       type="submit"
-                      className="inline-flex items-center gap-2 rounded-full bg-[#F8F6F2] px-6 py-3 text-sm font-medium text-[#1A1714] transition-colors hover:bg-[#D4A373] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A373]"
+                      disabled={status === 'submitting'}
+                      className="inline-flex items-center gap-2 rounded-full bg-[#F8F6F2] px-6 py-3 text-sm font-medium text-[#1A1714] transition-colors hover:bg-[#D4A373] disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A373]"
                     >
-                      Prepare Inquiry
-                      <ArrowUpRight className="h-4 w-4" />
+                      {status === 'submitting' ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Sending Inquiry...
+                        </>
+                      ) : (
+                        <>
+                          Send Inquiry
+                          <ArrowUpRight className="h-4 w-4" />
+                        </>
+                      )}
                     </button>
 
                     <span className="font-mono text-[11px] text-[#F8F6F2]/50">
