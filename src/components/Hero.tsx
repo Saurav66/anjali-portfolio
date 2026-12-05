@@ -118,28 +118,14 @@ export function Hero({ onOpenProject }: HeroProps) {
                     {currentSlide.caption}
                   </p>
                 </div>
-                {'targetSection' in currentSlide && currentSlide.targetSection ? (
-                  <a
-                    href={currentSlide.targetSection}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#F8F6F2]/95 px-4 py-2 text-xs font-medium text-[#1A1714] transition-colors hover:bg-[#FFFFFF] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F8F6F2]"
-                  >
-                    View Commission
-                    <ArrowUpRight className="h-3.5 w-3.5" />
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      'projectId' in currentSlide &&
-                      currentSlide.projectId &&
-                      onOpenProject(currentSlide.projectId)
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#F8F6F2]/95 px-4 py-2 text-xs font-medium text-[#1A1714] transition-colors hover:bg-[#FFFFFF] shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F8F6F2]"
-                  >
-                    View Project
-                    <ArrowUpRight className="h-3.5 w-3.5" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => onOpenProject(currentSlide.projectId)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#F8F6F2]/95 px-4 py-2 text-xs font-medium text-[#1A1714] transition-colors hover:bg-[#FFFFFF] shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F8F6F2]"
+                >
+                  View Project
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </button>
               </div>
             </div>
           </div>

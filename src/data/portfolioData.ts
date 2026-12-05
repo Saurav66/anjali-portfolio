@@ -87,13 +87,6 @@ export const DESIGNER_PROFILE = {
     'I create practical and aesthetically balanced interiors that combine functionality, comfort, and modern design. My focus is on residential, commercial, and furniture design with attention to detail and client needs.',
   heroSlides: [
     {
-      id: 'hero-choudhary',
-      src: '/assets/aistudio/WhatsApp_Image_2026-11-27_at_10.04.38_fcfdbc30.jpeg',
-      title: 'The Choudhary Residence',
-      caption: 'Client Commission · Ghaziabad, UP · Master Suite & Bespoke Joinery',
-      targetSection: '#clients',
-    },
-    {
       id: 'hero-living',
       src: '/assets/portfolio/render-formal-living.jpg',
       title: 'Formal Living Suite',
