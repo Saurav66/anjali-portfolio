@@ -81,8 +81,6 @@ export const DESIGNER_PROFILE = {
   role: 'Interior Designer',
   specialties: ['Residential', 'Commercial', 'Furniture Design'],
   location: 'Delhi, India',
-  email: 'anjalikumari27566@gmail.com',
-  phone: '+91 7858911992',
   statement:
     'I create practical and aesthetically balanced interiors that combine functionality, comfort, and modern design. My focus is on residential, commercial, and furniture design with attention to detail and client needs.',
   heroSlides: [

@@ -1,14 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import {
   ArrowUpRight,
-  Check,
-  Copy,
+  Clock,
+  Compass,
   FileDown,
   Loader2,
-  Mail,
   MapPin,
-  MessageCircle,
-  Phone,
 } from 'lucide-react';
 import { DESIGNER_PROFILE, PORTFOLIO_PDF_URL } from '../data/portfolioData';
 
@@ -20,35 +17,55 @@ const PROJECT_TYPES = [
   'Studio Collaboration / Role',
 ];
 
-const FORM_ENDPOINT =
-  import.meta.env.VITE_FORM_ENDPOINT?.trim() ||
-  `https://formsubmit.co/ajax/${DESIGNER_PROFILE.email}`;
+const FORM_ENDPOINT = import.meta.env.VITE_FORM_ENDPOINT?.trim() || '';
+
+const COOLDOWN_MS = 60_000;
+const COOLDOWN_STORAGE_KEY = 'anjali_portfolio_last_inquiry_ts';
 
 export function ContactSection() {
-  const [copiedField, setCopiedField] = useState<'email' | 'phone' | null>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [clientPhone, setClientPhone] = useState('');
   const [projectType, setProjectType] = useState(PROJECT_TYPES[0]);
   const [message, setMessage] = useState('');
   const [honeypot, setHoneypot] = useState('');
+  const [loadedAt] = useState<number>(() => Date.now());
   const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
   const [errorNote, setErrorNote] = useState('');
-
-  const handleCopy = async (value: string, field: 'email' | 'phone') => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedField(field);
-      setTimeout(() => setCopiedField(null), 2200);
-    } catch {
-      // Clipboard API unavailable in restricted contexts; direct links still work
-    }
-  };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!name.trim() || !email.trim() || !message.trim()) return;
-    if (honeypot) return;
+
+    // Silent drop for automated bots (honeypot filled or instant submission)
+    if (honeypot || Date.now() - loadedAt < 2000) {
+      setStatus('success');
+      return;
+    }
+
+    if (!FORM_ENDPOINT) {
+      setStatus('error');
+      setErrorNote(
+        'The inquiry endpoint is not configured yet. Please set VITE_FORM_ENDPOINT in repository variables and redeploy.'
+      );
+      return;
+    }
+
+    // Client-side cooldown guard to prevent accidental or scripted rapid resubmits
+    try {
+      const lastSent = Number(localStorage.getItem(COOLDOWN_STORAGE_KEY) || '0');
+      const remainingMs = COOLDOWN_MS - (Date.now() - lastSent);
+      if (remainingMs > 0) {
+        const seconds = Math.ceil(remainingMs / 1000);
+        setStatus('error');
+        setErrorNote(
+          `Please wait ${seconds} seconds before sending another inquiry.`
+        );
+        return;
+      }
+    } catch {
+      // Storage unavailable in restricted privacy modes
+    }
 
     setStatus('submitting');
     setErrorNote('');
@@ -61,12 +78,14 @@ export function ContactSection() {
           Accept: 'application/json',
         },
         body: JSON.stringify({
-          name: name.trim(),
-          email: email.trim(),
-          phone: clientPhone.trim() || 'Not provided',
+          name: name.trim().slice(0, 80),
+          email: email.trim().slice(0, 120),
+          phone: clientPhone.trim().slice(0, 24) || 'Not provided',
           projectScope: projectType,
-          message: message.trim(),
-          _subject: `Portfolio Inquiry — ${projectType} (${name.trim()})`,
+          message: message.trim().slice(0, 1500),
+          _replyto: email.trim().slice(0, 120),
+          _subject: `New Interior Inquiry from ${name.trim().slice(0, 60)}`,
+          _honey: honeypot,
           _template: 'table',
           _captcha: 'false',
         }),
@@ -76,27 +95,20 @@ export function ContactSection() {
         throw new Error('Could not deliver inquiry right now.');
       }
 
+      try {
+        localStorage.setItem(COOLDOWN_STORAGE_KEY, String(Date.now()));
+      } catch {
+        // Ignore storage errors
+      }
+
       setStatus('success');
     } catch {
       setStatus('error');
       setErrorNote(
-        'Automatic delivery could not be completed from this browser. Use the Email or WhatsApp button below to send your brief directly.'
+        'Could not send your inquiry right now. Please check your connection and try again in a moment.'
       );
     }
   };
-
-  const rawBody = `Hello Anjali,\n\nProject Scope: ${projectType}\nName: ${name}\nEmail: ${email}${
-    clientPhone ? `\nPhone: ${clientPhone}` : ''
-  }\n\n${message}`;
-
-  const mailtoHref = `mailto:${DESIGNER_PROFILE.email}?subject=${encodeURIComponent(
-    `Interior Design Inquiry — ${projectType} (${name || 'Portfolio Visitor'})`
-  )}&body=${encodeURIComponent(rawBody)}`;
-
-  const whatsappDigits = DESIGNER_PROFILE.phone.replace(/\D/g, '');
-  const whatsappHref = `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
-    rawBody
-  )}`;
 
   const resetForm = () => {
     setStatus('idle');
@@ -111,7 +123,7 @@ export function ContactSection() {
     <footer id="contact" className="scroll-mt-20 bg-[#1A1714] text-[#F8F6F2]">
       <div className="mx-auto max-w-7xl px-6 py-20 lg:px-10 lg:py-28">
         <div className="grid grid-cols-1 gap-16 lg:grid-cols-12">
-          {/* Left Direct Contact & Portfolio PDF Column */}
+          {/* Left Studio Details & Portfolio PDF Column (Zero Personal PII) */}
           <div className="lg:col-span-5 flex flex-col justify-between">
             <div>
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-[#D4A373]">
@@ -126,67 +138,21 @@ export function ContactSection() {
                 interior design studio roles across Delhi NCR and remotely.
               </p>
 
-              {/* Contact Directory */}
+              {/* Studio Info Directory */}
               <div className="mt-10 divide-y divide-[#F8F6F2]/12 border-y border-[#F8F6F2]/12">
-                <div className="flex items-center justify-between gap-4 py-4">
-                  <a
-                    href={`mailto:${DESIGNER_PROFILE.email}`}
-                    className="flex items-center gap-3 text-sm text-[#F8F6F2] hover:text-[#D4A373] transition-colors truncate"
-                  >
-                    <Mail className="h-4 w-4 shrink-0 text-[#D4A373]" />
-                    <span className="truncate">{DESIGNER_PROFILE.email}</span>
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy(DESIGNER_PROFILE.email, 'email')}
-                    aria-label="Copy email address"
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#F8F6F2]/18 px-3 py-1 text-[11px] font-mono text-[#F8F6F2]/80 hover:border-[#D4A373] hover:text-[#F8F6F2] transition-colors shrink-0 cursor-pointer"
-                  >
-                    {copiedField === 'email' ? (
-                      <>
-                        <Check className="h-3 w-3 text-[#D4A373]" />
-                        Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3 w-3" />
-                        Copy
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between gap-4 py-4">
-                  <a
-                    href={`tel:${DESIGNER_PROFILE.phone.replace(/\s+/g, '')}`}
-                    className="flex items-center gap-3 text-sm text-[#F8F6F2] hover:text-[#D4A373] transition-colors tabular-nums"
-                  >
-                    <Phone className="h-4 w-4 shrink-0 text-[#D4A373]" />
-                    <span>{DESIGNER_PROFILE.phone}</span>
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy(DESIGNER_PROFILE.phone, 'phone')}
-                    aria-label="Copy phone number"
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#F8F6F2]/18 px-3 py-1 text-[11px] font-mono text-[#F8F6F2]/80 hover:border-[#D4A373] hover:text-[#F8F6F2] transition-colors shrink-0 cursor-pointer"
-                  >
-                    {copiedField === 'phone' ? (
-                      <>
-                        <Check className="h-3 w-3 text-[#D4A373]" />
-                        Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3 w-3" />
-                        Copy
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-3 py-4 text-sm text-[#F8F6F2]/80">
+                <div className="flex items-center gap-3 py-4 text-sm text-[#F8F6F2]/85">
                   <MapPin className="h-4 w-4 shrink-0 text-[#D4A373]" />
                   <span>{DESIGNER_PROFILE.location}</span>
+                </div>
+
+                <div className="flex items-center gap-3 py-4 text-sm text-[#F8F6F2]/85">
+                  <Compass className="h-4 w-4 shrink-0 text-[#D4A373]" />
+                  <span>{DESIGNER_PROFILE.specialties.join(' · ')}</span>
+                </div>
+
+                <div className="flex items-center gap-3 py-4 text-sm text-[#F8F6F2]/85">
+                  <Clock className="h-4 w-4 shrink-0 text-[#D4A373]" />
+                  <span>Responses within 24–48 hours via inquiry form</span>
                 </div>
               </div>
 
@@ -218,27 +184,15 @@ export function ContactSection() {
                   <p className="mt-3 max-w-lg text-sm leading-relaxed text-[#F8F6F2]/75">
                     Your inquiry regarding{' '}
                     <span className="text-[#F8F6F2]">{projectType}</span> has
-                    been delivered to{' '}
-                    <span className="text-[#F8F6F2]">
-                      {DESIGNER_PROFILE.email}
-                    </span>
-                    . Anjali will respond within 24–48 hours.
+                    been received. Anjali will review your brief and respond
+                    within 24–48 hours.
                   </p>
 
                   <div className="mt-8 flex flex-wrap items-center gap-4">
-                    <a
-                      href={whatsappHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 rounded-full bg-[#F8F6F2] px-5 py-3 text-sm font-medium text-[#1A1714] transition-colors hover:bg-[#D4A373]"
-                    >
-                      <MessageCircle className="h-4 w-4" />
-                      Also Send on WhatsApp
-                    </a>
                     <button
                       type="button"
                       onClick={resetForm}
-                      className="rounded-full border border-[#F8F6F2]/20 px-5 py-3 text-sm font-medium text-[#F8F6F2]/80 hover:border-[#F8F6F2] hover:text-[#F8F6F2] transition-colors cursor-pointer"
+                      className="rounded-full bg-[#F8F6F2] px-5 py-3 text-sm font-medium text-[#1A1714] transition-colors hover:bg-[#D4A373] cursor-pointer"
                     >
                       Send Another Inquiry
                     </button>
@@ -252,7 +206,7 @@ export function ContactSection() {
                     </h3>
                     <p className="mt-1 text-xs text-[#F8F6F2]/65">
                       Share your site location, approximate area, or studio
-                      opportunity—sent directly to Anjali&rsquo;s inbox.
+                      opportunity using the form below.
                     </p>
                   </div>
 
@@ -280,6 +234,7 @@ export function ContactSection() {
                         id="inquiry-name"
                         type="text"
                         required
+                        maxLength={80}
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="Priya Sharma"
@@ -298,6 +253,7 @@ export function ContactSection() {
                         id="inquiry-email"
                         type="email"
                         required
+                        maxLength={120}
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="name@studio.com"
@@ -312,11 +268,12 @@ export function ContactSection() {
                         htmlFor="inquiry-phone"
                         className="block font-mono text-[11px] uppercase tracking-[0.14em] text-[#F8F6F2]/70"
                       >
-                        Phone / WhatsApp (Optional)
+                        Your Contact Number (Optional)
                       </label>
                       <input
                         id="inquiry-phone"
                         type="tel"
+                        maxLength={24}
                         value={clientPhone}
                         onChange={(e) => setClientPhone(e.target.value)}
                         placeholder="+91 98XXX XXXXX"
@@ -357,6 +314,7 @@ export function ContactSection() {
                       id="inquiry-message"
                       rows={4}
                       required
+                      maxLength={1500}
                       value={message}
                       onChange={(e) => setMessage(e.target.value)}
                       placeholder="Tell me about the space, deliverables needed, and timeline..."
@@ -367,24 +325,6 @@ export function ContactSection() {
                   {status === 'error' && errorNote && (
                     <div className="rounded-xl border border-[#D4A373]/40 bg-[#1A1714] p-4 text-xs text-[#F8F6F2]/85">
                       <p>{errorNote}</p>
-                      <div className="mt-3 flex flex-wrap gap-3">
-                        <a
-                          href={mailtoHref}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-[#F8F6F2] px-4 py-2 text-xs font-medium text-[#1A1714] hover:bg-[#D4A373]"
-                        >
-                          Send via Email App
-                          <ArrowUpRight className="h-3.5 w-3.5" />
-                        </a>
-                        <a
-                          href={whatsappHref}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-full border border-[#F8F6F2]/25 px-4 py-2 text-xs font-medium text-[#F8F6F2] hover:border-[#D4A373]"
-                        >
-                          <MessageCircle className="h-3.5 w-3.5" />
-                          Send on WhatsApp
-                        </a>
-                      </div>
                     </div>
                   )}
 
